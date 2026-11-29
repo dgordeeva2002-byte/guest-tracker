@@ -35,7 +35,7 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
     <div class="stat"><strong id="totalCount">0</strong><span>Active guests</span></div>
     <div class="stat tappable" id="tomorrowStat" role="button" tabindex="0"><strong id="tomorrowCount">0</strong><span>Checking out tomorrow ▸</span></div>
     <div class="stat"><strong id="talkedCount">0</strong><span>Talked to today</span></div>
-    <div class="stat"><strong id="remainingCount">0</strong><span>Not contacted today</span></div>
+    <div class="stat tappable" id="remainingStat" role="button" tabindex="0"><strong id="remainingCount">0</strong><span>Not contacted today ▸</span></div>
   </section>
   <div class="actions"><button class="primary" id="addBtn">＋ Add guest</button><button class="secondary" id="backupBtn">↥ Backup</button><button class="secondary" id="restoreBtn">↧ Restore</button></div>
   <nav class="tabs"><button class="tab active" data-tab="active">Active guests</button><button class="tab" data-tab="archive">Archive</button></nav>
@@ -64,7 +64,7 @@ button,input,textarea,select{font:inherit}button{cursor:pointer}
 <div class="toast" id="toast"></div>
 <script>
 const DB_NAME='guest-tracker-local', STORE='guests';
-let db, currentTab='active', guests=[], onlyTomorrow=false;
+let db, currentTab='active', guests=[], onlyTomorrow=false, onlyNotContacted=false;
 const $=id=>document.getElementById(id);
 const countries=['Argentina','Australia','Austria','Bahrain','Bangladesh','Belgium','Brazil','Bulgaria','Cambodia','Canada','China','Croatia','Cyprus','Czech Republic','Denmark','Egypt','Estonia','Finland','France','Germany','Greece','Hong Kong','Hungary','Iceland','India','Indonesia','Iran','Iraq','Ireland','Israel','Italy','Japan','Jordan','Kazakhstan','Kuwait','Latvia','Lebanon','Lithuania','Luxembourg','Malaysia','Maldives','Mexico','Monaco','Mongolia','Nepal','Netherlands','New Zealand','Norway','Oman','Pakistan','Philippines','Poland','Portugal','Qatar','Romania','Russia','Saudi Arabia','Serbia','Singapore','Slovakia','Slovenia','South Africa','South Korea','Spain','Sri Lanka','Sweden','Switzerland','Taiwan','Thailand','Turkey','Ukraine','United Arab Emirates','United Kingdom','United States','Vietnam'];
 const FLAGS=['🇩🇪','🇨🇭','🇦🇹','🇷🇺','🇧🇾','🇺🇦'];
@@ -94,8 +94,8 @@ function render(){
  $('totalCount').textContent=activeGuests.length;$('tomorrowCount').textContent=activeGuests.filter(g=>dateDiff(g.checkout)===1).length;$('talkedCount').textContent=talked;$('remainingCount').textContent=activeGuests.length-talked;
  const q=$('search').value.trim().toLowerCase(),nat=$('nationalityFilter').value;
  let list=guests.filter(g=>currentTab==='archive'?!active(g):active(g));
- $('tomorrowStat').classList.toggle('on',onlyTomorrow);
- if(onlyTomorrow&&currentTab==='active')list=list.filter(g=>dateDiff(g.checkout)===1);
+ $('tomorrowStat').classList.toggle('on',onlyTomorrow);$('remainingStat').classList.toggle('on',onlyNotContacted);
+ if(currentTab==='active'){if(onlyTomorrow)list=list.filter(g=>dateDiff(g.checkout)===1);if(onlyNotContacted)list=list.filter(g=>!isTalked(g))}
  list=list.filter(g=>(!q||(g.name+' '+g.room).toLowerCase().includes(q))&&(!nat||g.nationality===nat));
  list.sort((a,b)=>{const ra=(a.room||'').trim(),rb=(b.room||'').trim();if(!ra&&rb)return 1;if(ra&&!rb)return -1;return ra.localeCompare(rb,undefined,{numeric:true})||a.name.localeCompare(b.name)});
  $('guestList').innerHTML=list.length?list.map(g=>{let [cls,label]=status(g);return `<article class="guest ${currentTab==='active'?cls:''}${currentTab==='active'&&overdue(g)?' overdue':''}"><div class="guest-head"><div><div class="guest-name">${g.room?esc(g.room):'—'}</div><div class="guest-sub"><span class="gname">${hl(g.name)}</span> · ${esc(g.nationality||'Nationality not set')}</div>${g.checkin?'<div class="guest-sub">'+arrivalLabel(g)+'</div>':''}</div><span class="pill ${cls}">${currentTab==='archive'?'Checked out':label}</span></div>${g.notes?`<div class="notes">${hl(g.notes)}</div>`:''}<div class="guest-foot">${currentTab==='active'?`<div><label class="check"><input type="checkbox" data-contact="${esc(g.id)}" ${isTalked(g)?'checked':''}> Talked today</label>${lastTalk(g)}</div>`:'<span class="guest-sub">Check-out: '+dateLabel(g.checkout)+'</span>'}<div class="guest-buttons"><button class="mini" data-edit="${esc(g.id)}">Edit</button>${currentTab==='archive'?`<button class="mini" data-restore="${esc(g.id)}">Restore</button>`:''}</div></div></article>`}).join(''):`<div class="empty"><strong>${currentTab==='archive'?'No archived guests yet':'Your guest list is empty'}</strong>${currentTab==='archive'?'Guests appear here after check-out and are deleted automatically after 3 days.':'Tap “Add guest” to create your first guest card.'}</div>`;
@@ -116,7 +116,8 @@ await save({...old,...extra,id,name:$('name').value.trim(),nationality:$('nation
 $('deleteBtn').onclick=async()=>{let id=$('guestId').value;if(id&&confirm('Delete this guest permanently?')){await remove(id);closeModal();await refresh();toast('Guest deleted')}};
 $('overlay').addEventListener('click',e=>{if(e.target===$('overlay'))closeModal()});
 $('search').oninput=render;$('nationalityFilter').onchange=render;
-$('tomorrowStat').onclick=()=>{onlyTomorrow=!onlyTomorrow;if(onlyTomorrow&&currentTab!=='active'){currentTab='active';document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x.dataset.tab==='active'))}render()};
+function toggleFilter(which){if(which==='t')onlyTomorrow=!onlyTomorrow;else onlyNotContacted=!onlyNotContacted;if((onlyTomorrow||onlyNotContacted)&&currentTab!=='active'){currentTab='active';document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x.dataset.tab==='active'))}render()}
+$('tomorrowStat').onclick=()=>toggleFilter('t');$('remainingStat').onclick=()=>toggleFilter('r');
 document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{currentTab=b.dataset.tab;document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x===b));render()});
 function toast(s){$('toast').textContent=s;$('toast').classList.add('show');setTimeout(()=>$('toast').classList.remove('show'),2100)}
 $('backupBtn').onclick=()=>{let blob=new Blob([JSON.stringify({exportedAt:new Date().toISOString(),guests},null,2)],{type:'application/json'});let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='guest-tracker-backup-'+localDate()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
